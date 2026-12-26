@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CPU-only dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[dev]"
+          pip install scikit-learn>=1.4.0
+
+      - name: Run pytest
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+        run: |
+          extra=()
+          if [ ! -d data/cifar-10-batches-py ]; then
+            echo "CIFAR-10 is not present; dataset smoke tests will skip."
+          fi
+          if [ ! -f checkpoints/baseline_v3/latest.pt ]; then
+            echo "Baseline checkpoint is not present; skipping figure generation."
+            extra+=(--ignore=tests/test_generate_figures.py)
+          fi
+          if [ ! -f configs/vibration_cwru_env.yaml ]; then
+            echo "Envelope config is not present; skipping that tokenizer test."
+            extra+=(-k "not test_envelope_config_builds_two_channel_tokenizer")
+          fi
+          pytest -q "${extra[@]}"
